@@ -58,8 +58,15 @@ q stress_inner bitlocker-exfat $I/bitlk-aes-xts-128.img
 . "$HERE/formats.sh"
 [ -n "$ONLY" ] && grep -E "$ONLY" $jobs > $jobs.o && mv $jobs.o $jobs
 tac $jobs > $jobs.r  # longest cases first
-xargs -d "\n" -P 14 -I{} bash -c 's=$EPOCHREALTIME; {}; e=$EPOCHREALTIME; echo "TIME $(( (${e/./} - ${s/./}) / 1000 ))ms {}" | cut -c1-90 >> $W/times' < $jobs.r > $W/results 2>&1
+runner_status=0
+xargs -d "\n" -P 14 -I{} bash -c 's=$EPOCHREALTIME; {}; e=$EPOCHREALTIME; echo "TIME $(( (${e/./} - ${s/./}) / 1000 ))ms {}" | cut -c1-90 >> $W/times' < $jobs.r > $W/results 2>&1 || runner_status=$?
 r=$($B/fstool sha $I/bitlk-aes-xts-128.img pw wrong; echo $?); echo "$([ "${r##*$'\n'}" = 2 ] && echo PASS || echo FAIL) wrong password rejected" >> $W/results
 grep -v "^PASS sha" $W/results | sort; echo "slowest:"; sort -t" " -k2 -rn $W/times | sed "s/^TIME //" | sort -rn | head -5
-echo "--- PASS $(grep -c -E "^(PASS|scsi ok)" $W/results)  FAIL $(grep -c "^FAIL" $W/results)"
+failures=$(grep -c "^FAIL" "$W/results")
+count_status=$?
+echo "--- PASS $(grep -c -E "^(PASS|scsi ok)" $W/results)  FAIL $failures"
 [ -n "$KEEP" ] || rm -f $W/*.img $W/*.src
+# grep returns 1 for zero matches and 2 for a read error.
+if (( runner_status != 0 || count_status > 1 || failures != 0 )); then
+  exit 1
+fi
